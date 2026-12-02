@@ -6,6 +6,7 @@ use Yii;
 use yii\filters\AccessControl;
 use yii\web\Controller;
 use yii\filters\VerbFilter;
+use yii\helpers\Html;
 use app\models\forms\LoginForm;
 use app\models\forms\SignupForm;
 use app\models\forms\PasswordResetRequestForm;
@@ -13,6 +14,8 @@ use app\models\forms\ResetPasswordForm;
 use app\models\forms\ActivationResendForm;
 use app\models\Users;
 use app\models\UserConsensus;
+use app\models\LegalDocuments;
+use app\models\ConsentEvents;
 use app\models\MemberProfiles;
 
 use app\components\Log;
@@ -45,10 +48,10 @@ class SiteController extends Controller
         return [
             'access' => [
                 'class' => AccessControl::class,
-                'only' => ['logout'],
+                'only' => ['logout', 'accept-terms', 'consents', 'marketing'],
                 'rules' => [
                     [
-                        'actions' => ['logout'],
+                        'actions' => ['logout', 'accept-terms', 'consents', 'marketing'],
                         'allow' => true,
                         'roles' => ['@'],
                         'denyCallback' => function ($rule, $action) {
@@ -65,6 +68,9 @@ class SiteController extends Controller
                     'reset-password' => ['GET', 'POST'],
                     'activate' => ['GET', 'POST'],
                     'resend-activation' => ['GET', 'POST'],
+                    'accept-terms' => ['GET', 'POST'],
+                    'consents' => ['GET'],
+                    'marketing' => ['POST'],
                 ],
             ],
         ];
@@ -194,6 +200,11 @@ class SiteController extends Controller
 
         $model = new SignupForm();
         $consensus = new UserConsensus();
+        $legal = [];
+        foreach (['privacy', 'terms'] as $type) {
+            $current = LegalDocuments::current($type);
+            $legal[$type] = $current === null ? null : (int) $current->id;
+        }
 
         $post = Yii::$app->request->post();
 
@@ -211,13 +222,25 @@ class SiteController extends Controller
                     $consensus->$attribute = $value;
                 }
 
+                // SIP-040: il consenso vale per le versioni mostrate nel modulo; se nel frattempo ne è stata pubblicata una
+                // nuova il modulo si ripresenta. Nessuna versione pubblicata = NULL (decisione utente B, 2026-11-26).
+                $posted = Yii::$app->request->post('legal');
+                foreach (['privacy' => 'privacy_document_id', 'terms' => 'terms_document_id'] as $type => $column) {
+                    $shown = is_array($posted) && is_string($posted[$type] ?? null) ? $posted[$type] : '';
+                    if ($shown !== (string) ($legal[$type] ?? '')) {
+                        $invalidConsent = true;
+                        $consensus->addError('consenso_' . ($type === 'terms' ? 'condizioni' : 'privacy'), Yii::t('app', 'The document has just been updated: read it again and confirm.'));
+                    }
+                    $consensus->$column = $legal[$type];
+                }
+
                 $connection = \Yii::$app->db;
                 $transaction = $connection->beginTransaction();
                 try {
                     if ($user = $model->signup()){
                         $consensus->user_id = $user->id;
                         $consensus->consenso_condizioni_pos = 0;
-                        if (!$invalidConsent && $consensus->save()){
+                        if (!$invalidConsent && $consensus->save() && self::signupEvents($consensus)){
                             // A delivered link must refer to committed user/consent rows.
                             $transaction->commit();
                             // SIP-030: agli admin solo dopo la verifica dell'email (actionActivate), mai per registrazioni non confermate
@@ -250,12 +273,12 @@ class SiteController extends Controller
                 $errors = $model->getErrors();
                 foreach ($errors as $id => $error) {
                     foreach ($error as $e)
-                        $p .= '<p>' . $e . '</p>';
+                        $p .= '<p>' . Html::encode($e) . '</p>';
                 }
                 $errors = $consensus->getErrors();
                 foreach ($errors as $id => $error) {
                     foreach ($error as $e)
-                        $p .= '<p>' . $e . '</p>';
+                        $p .= '<p>' . Html::encode($e) . '</p>';
                 }
 
                 Yii::$app->session->setFlash('error', $p);
@@ -265,7 +288,78 @@ class SiteController extends Controller
         return $this->render('signup', [
             'model' => $model,
             'consensus' => $consensus,
+            'legal' => $legal,
         ]);
+    }
+
+    /** SIP-040 A2: eventi della registrazione (stessa transazione della riga dei consensi). */
+    private static function signupEvents(UserConsensus $consensus): bool
+    {
+        $user = (int) $consensus->user_id;
+        ConsentEvents::record($user, 'statute', 'given', null, 'signup');
+        ConsentEvents::record($user, 'privacy', 'given', $consensus->privacy_document_id === null ? null : (int) $consensus->privacy_document_id, 'signup');
+        ConsentEvents::record($user, 'terms', 'given', $consensus->terms_document_id === null ? null : (int) $consensus->terms_document_id, 'signup');
+        ConsentEvents::record($user, 'marketing', (int) $consensus->consenso_marketing === 1 ? 'given' : 'refused', null, 'signup');
+        return true;
+    }
+
+    /** SIP-040 A2: i miei consensi (solo il proprio account): stato, versioni, storico; marketing modificabile. */
+    public function actionConsents($user = null)
+    {
+        $userId = (int) Yii::$app->user->id;
+        $readOnly = false;
+        if ($user !== null) {
+            // admin: storico di un socio in sola lettura; per gli altri l'ID altrui non esiste
+            if (!User::isAdministrator()) throw new \yii\web\NotFoundHttpException(Yii::t('app', 'The requested page does not exist.'));
+            $target = is_string($user) ? (int) Crypt::decrypt($user) : 0;
+            if ($target < 1 || Users::findOne($target) === null) throw new \yii\web\NotFoundHttpException(Yii::t('app', 'The requested page does not exist.'));
+            $readOnly = $target !== $userId;
+            $userId = $target;
+        }
+        $consensus = UserConsensus::find()->where(['user_id' => $userId])->orderBy(['id' => SORT_DESC])->one();
+        return $this->render('consents', ['consensus' => $consensus, 'events' => ConsentEvents::history($userId), 'readOnly' => $readOnly]);
+    }
+
+    /** SIP-040 A2: dare o revocare il consenso marketing; un evento solo se il valore cambia. Mai altri consensi. */
+    public function actionMarketing()
+    {
+        $value = Yii::$app->request->post('marketing');
+        if (!in_array($value, ['0', '1'], true)) throw new BadRequestHttpException(Yii::t('app', 'Invalid request.'));
+        $userId = (int) Yii::$app->user->id;
+        $changed = Yii::$app->db->transaction(static function () use ($userId, $value): bool {
+            // RV-A2-1: lettura, confronto, aggiornamento ed evento serializzati sull'account (due sessioni = un evento)
+            $row = UserConsensus::lockedCurrent($userId);
+            if ($row === null || (int) $row->consenso_marketing === (int) $value) return false;
+            $row->consenso_marketing = (int) $value;
+            $row->timestamp_marketing = time();
+            if (!$row->save(false)) throw new \RuntimeException('consent_not_saved');
+            ConsentEvents::record($userId, 'marketing', $value === '1' ? 'given' : 'withdrawn', null, 'profile');
+            return true;
+        });
+        if ($changed) Log::event($value === '1' ? 'Marketing consent given' : 'Marketing consent withdrawn', Log::TYPE_DATA);
+        Yii::$app->session->setFlash('success', $value === '1' ? Yii::t('app', 'Marketing consent given.') : Yii::t('app', 'Marketing consent withdrawn.'));
+        return $this->redirect(['consents']);
+    }
+
+    /** SIP-040: nuova accettazione delle condizioni in vigore (TermsGate); la versione accettata è quella mostrata. */
+    public function actionAcceptTerms()
+    {
+        $userId = (int) Yii::$app->user->id;
+        $pending = \app\components\legal\TermsGate::pending($userId);
+        if ($pending === null) return $this->goHome();
+        if (Yii::$app->request->isPost) {
+            $shown = Yii::$app->request->post('document');
+            $accepted = Yii::$app->request->post('accept') === '1';
+            if ($accepted && is_string($shown) && preg_match('/^[1-9][0-9]{0,9}$/D', $shown)
+                && \app\components\legal\TermsGate::accept($userId, (int) $shown)) {
+                Log::event(sprintf('Terms of use v%d accepted', (int) $pending->version), Log::TYPE_DATA);
+                return $this->goHome();
+            }
+            Yii::$app->session->setFlash('warning', Yii::t('app', 'To continue, read the terms of use and confirm that you accept them.'));
+            return $this->redirect(['accept-terms']);
+        }
+        $this->layout = 'auth';
+        return $this->render('accept-terms', ['document' => $pending]);
     }
 
     /**
