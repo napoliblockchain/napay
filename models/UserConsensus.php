@@ -39,6 +39,18 @@ class UserConsensus extends \yii\db\ActiveRecord
      * @param bool $insert true se il record sta per essere inserito, altrimenti false se sta per essere aggiornato
      * @return bool true per continuare a eseguire il salvataggio, false per interrompere il salvataggio
      */
+    /**
+     * Riga dei consensi più recente dell'utente, letta con l'account bloccato (stessa transazione del chiamante):
+     * le modifiche concorrenti dello stesso account si mettono in fila e vedono il valore aggiornato.
+     */
+    public static function lockedCurrent(int $userId): ?self
+    {
+        $db = self::getDb();
+        if ($db->getTransaction() === null) throw new \LogicException('transaction_required');
+        $db->createCommand('SELECT id FROM {{%users}} WHERE id=:u FOR UPDATE', [':u' => $userId])->queryScalar();
+        return self::findBySql('SELECT * FROM ' . self::tableName() . ' WHERE user_id=:u ORDER BY id DESC LIMIT 1 FOR UPDATE', [':u' => $userId])->one();
+    }
+
     public function beforeSave($insert)
     {
         if ($insert) {
