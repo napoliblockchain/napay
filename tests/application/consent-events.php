@@ -165,6 +165,6 @@ login('other@example.invalid'); $p1 = web('/site/accept-terms'); $one = [$jar, c
 login('other@example.invalid'); $p2 = web('/site/accept-terms'); $two = [$jar, csrf($p2)];
 $before = count(events($fixture, 'terms'));
 $statuses = race([$one, $two], '/site/accept-terms', ['document' => (string) $v->id, 'accept' => '1'], $fixture);
-check(count(events($fixture, 'terms')) === $before + 1 && (int) scalar('SELECT terms_document_id FROM user_consensus WHERE user_id=:u ORDER BY id DESC LIMIT 1', [':u' => $fixture]) === (int) $v->id,
+check($statuses === [302, 302] && count(events($fixture, 'terms')) === $before + 1 && (int) scalar('SELECT terms_document_id FROM user_consensus WHERE user_id=:u ORDER BY id DESC LIMIT 1', [':u' => $fixture]) === (int) $v->id,
     'Two concurrent acceptances of the same terms record one event');
 echo "PASS $checks consent history checks\n";
