@@ -129,4 +129,42 @@ $db->createCommand()->delete('member_profiles', ['user_id' => $newUser])->execut
 $db->createCommand()->delete('users', ['id' => $newUser])->execute();
 check((int) scalar('SELECT COUNT(*) FROM consent_events WHERE user_id=:u', [':u' => $newUser]) === 0
     && (int) scalar("SELECT COUNT(*) FROM consent_events WHERE user_id IS NULL AND source='signup'") >= 4, 'Deleted account: events kept without the user (anonymised)');
+// --- RV-A2-1: due sessioni dello stesso account in contemporanea -> un solo evento per cambiamento
+function race(array $sessions, string $path, array $fields, int $userId): array {
+    global $db;
+    $hold = $db->beginTransaction();
+    $db->createCommand('SELECT id FROM user_consensus WHERE user_id=:u ORDER BY id DESC LIMIT 1 FOR UPDATE', [':u' => $userId])->queryScalar();
+    $multi = curl_multi_init(); $handles = [];
+    foreach ($sessions as [$cookies, $token]) {
+        $h = curl_init('http://127.0.0.1' . $path);
+        curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 20, CURLOPT_PROXY => '',
+            CURLOPT_COOKIEFILE => $cookies, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query(['_csrf' => $token] + $fields)]);
+        curl_multi_add_handle($multi, $h); $handles[] = $h;
+    }
+    $start = microtime(true); $released = false;
+    do {
+        curl_multi_exec($multi, $running);
+        if (!$released && microtime(true) - $start >= 2) { $hold->commit(); $released = true; }
+        if ($running) curl_multi_select($multi, 0.05);
+    } while ($running);
+    if (!$released) $hold->rollBack();
+    $statuses = array_map(static fn($h) => curl_getinfo($h, CURLINFO_RESPONSE_CODE), $handles);
+    foreach ($handles as $h) { curl_multi_remove_handle($multi, $h); curl_close($h); }
+    curl_multi_close($multi);
+    return $statuses;
+}
+$db->createCommand()->update('user_consensus', ['consenso_marketing' => 0], ['user_id' => $fixture])->execute();
+login('other@example.invalid'); $one = [$jar, csrf(web('/site/consents'))];
+login('other@example.invalid'); $two = [$jar, csrf(web('/site/consents'))];
+$before = count(events($fixture, 'marketing'));
+$statuses = race([$one, $two], '/site/marketing', ['marketing' => '1'], $fixture);
+check($statuses === [302, 302] && count(events($fixture, 'marketing')) === $before + 1, 'Two concurrent sessions giving marketing consent record one event');
+$v = LegalDocuments::newDraft('terms', 'Condizioni', "## Oggetto\n\nCondizioni per la gara di accettazione.", 1);
+check($v->publish(1, LegalDocuments::snapshot($v->title, $v->body)), 'Terms published for the acceptance race');
+login('other@example.invalid'); $p1 = web('/site/accept-terms'); $one = [$jar, csrf($p1)];
+login('other@example.invalid'); $p2 = web('/site/accept-terms'); $two = [$jar, csrf($p2)];
+$before = count(events($fixture, 'terms'));
+$statuses = race([$one, $two], '/site/accept-terms', ['document' => (string) $v->id, 'accept' => '1'], $fixture);
+check(count(events($fixture, 'terms')) === $before + 1 && (int) scalar('SELECT terms_document_id FROM user_consensus WHERE user_id=:u ORDER BY id DESC LIMIT 1', [':u' => $fixture]) === (int) $v->id,
+    'Two concurrent acceptances of the same terms record one event');
 echo "PASS $checks consent history checks\n";

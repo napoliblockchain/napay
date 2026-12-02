@@ -327,7 +327,8 @@ class SiteController extends Controller
         if (!in_array($value, ['0', '1'], true)) throw new BadRequestHttpException(Yii::t('app', 'Invalid request.'));
         $userId = (int) Yii::$app->user->id;
         $changed = Yii::$app->db->transaction(static function () use ($userId, $value): bool {
-            $row = UserConsensus::find()->where(['user_id' => $userId])->orderBy(['id' => SORT_DESC])->one();
+            // RV-A2-1: lettura, confronto, aggiornamento ed evento serializzati sull'account (due sessioni = un evento)
+            $row = UserConsensus::lockedCurrent($userId);
             if ($row === null || (int) $row->consenso_marketing === (int) $value) return false;
             $row->consenso_marketing = (int) $value;
             $row->timestamp_marketing = time();
