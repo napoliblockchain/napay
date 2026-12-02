@@ -4,6 +4,7 @@ use yii\helpers\Html;
 use yii\bootstrap5\ActiveForm;
 use app\components\Crypt;
 use app\models\MembershipPayments;
+use kartik\select2\Select2;
 
 /* @var $this yii\web\View */
 /* @var $payment app\models\MembershipPayments */
@@ -27,7 +28,12 @@ $statuses = array_map(fn($label) => Yii::t('app', $label), MembershipPayments::S
     <div class="card-body">
         <?php $form = ActiveForm::begin(['id' => 'payment-form']); ?>
         <div class="row">
-            <div class="col-md-6"><?= $form->field($payment, 'user_id')->dropDownList($users, ['prompt' => Yii::t('app', 'Seleziona il socio')]) ?></div>
+            <div class="col-md-6"><?= $form->field($payment, 'user_id')->widget(Select2::class, [
+                'data' => $users,
+                'theme' => Select2::THEME_KRAJEE_BS5,
+                'options' => ['placeholder' => Yii::t('app', 'Select a user')],
+                'pluginOptions' => ['allowClear' => true, 'minimumResultsForSearch' => 0, 'width' => '100%'],
+            ]) ?></div>
             <div class="col-md-3"><?= $form->field($payment, 'fee_id')->dropDownList($fees) ?></div>
             <div class="col-md-3"><?= $form->field($payment, 'amount')->input('number', ['step' => '0.01', 'min' => 0]) ?></div>
             <div class="col-md-3"><?= $form->field($payment, 'payment_method_id')->dropDownList($methods) ?></div>
