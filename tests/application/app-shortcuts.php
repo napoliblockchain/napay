@@ -17,7 +17,8 @@ $app = new yii\web\Application([
         'user' => ['identityClass' => IdentityInterface::class, 'enableSession' => false],
         'i18n' => ['translations' => ['app' => ['class' => yii\i18n\PhpMessageSource::class]]],
     ],
-    'params' => ['walletAppUrl' => 'https://wallet.local', 'posAppUrl' => 'https://pos.localhost:30443/'],
+    'params' => ['walletAppUrl' => 'https://wallet.local', 'posAppUrl' => 'https://pos.localhost:30443/',
+        'blockcertAppUrl' => 'https://blockcert.local'],
 ]);
 
 $checks = 0;
@@ -31,8 +32,8 @@ function check(bool $ok, string $label): void
 check(AppShortcuts::widget() === '', 'Guest receives no authenticated menu');
 $public = AppShortcuts::widget(['publicPage' => true]);
 check(str_contains($public, 'data-napay-app-shortcuts="public"'), 'Public login links render for guests');
-check(substr_count($public, 'rel="noopener noreferrer"') === 2, 'Both public links open securely');
-check(substr_count($public, '<svg ') === 2, 'Public icons do not depend on dashboard assets');
+check(substr_count($public, 'rel="noopener noreferrer"') === 3, 'All public links open securely');
+check(substr_count($public, '<svg ') === 3, 'Public icons do not depend on dashboard assets');
 check(!str_contains($public, 'data-bs-toggle="dropdown"'), 'Public page has no authenticated menu');
 
 $app->user->setIdentity(new class implements IdentityInterface {
@@ -48,12 +49,15 @@ foreach ([false, true] as $publicPage) {
     $doc = new DOMDocument();
     $doc->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NONET | LIBXML_NOERROR);
     $xpath = new DOMXPath($doc);
-    check($xpath->query('//a')->length === 2, 'Both configured links appear');
+    check($xpath->query('//a')->length === 3, 'All configured links appear');
     foreach ($app->params as $url) {
         check($xpath->query('//a[@href="' . $url . '" and @target="_blank" and @rel="noopener noreferrer"]')->length === 1,
             'Configured URL opens securely in a new tab');
     }
-    check(str_contains($html, 'Apri Wallet TTS') && str_contains($html, 'Apri POS'), 'Italian labels');
+    check(str_contains($html, 'Apri Wallet TTS') && str_contains($html, 'Apri POS')
+        && str_contains($html, 'Certifica un documento'), 'Italian labels');
+    check($xpath->query('//a[@href="https://blockcert.local"]//small')->length === 2 && $xpath->query('//small')->length === 2
+        && str_contains($html, 'Serve MetaMask.'), 'Only BlockCert has an explanation');
     check($publicPage ? str_contains($html, 'col-12 col-sm-6') : str_contains($html, 'data-bs-toggle="dropdown"'), 'Expected menu or responsive grid');
 }
 
