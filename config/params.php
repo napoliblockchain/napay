@@ -13,6 +13,7 @@ return [
     'website' => env('APP_WEBSITE', ''),
     'walletAppUrl' => env('NAPAY_WALLET_APP_URL', ''),
     'posAppUrl' => env('NAPAY_POS_APP_URL', ''),
+    'blockcertAppUrl' => env('NAPAY_BLOCKCERT_APP_URL', ''),
 
     /**
      * app settings
