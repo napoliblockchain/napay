@@ -58,6 +58,9 @@ foreach ([false, true] as $publicPage) {
         && str_contains($html, 'Certifica un documento'), 'Italian labels');
     check($xpath->query('//a[@href="https://blockcert.local"]//small')->length === 2 && $xpath->query('//small')->length === 2
         && str_contains($html, 'Serve MetaMask.'), 'Only BlockCert has an explanation');
+    // la descrizione segue il colore del pulsante: un colore fisso sparisce sullo sfondo al passaggio del mouse
+    check($xpath->query('//small[contains(concat(" ", @class, " "), " text-secondary ")]')->length === 0,
+        'Explanation inherits the button text color');
     check($publicPage ? str_contains($html, 'col-12 col-sm-6') : str_contains($html, 'data-bs-toggle="dropdown"'), 'Expected menu or responsive grid');
 }
 
