@@ -7,7 +7,7 @@ use yii\helpers\Html;
 $options = ['target' => '_blank', 'rel' => 'noopener noreferrer'];
 $newTab = Html::tag('span', Html::encode(Yii::t('app', ' (opens in a new tab)')), ['class' => 'visually-hidden']);
 $details = static fn(array $lines): string => implode('', array_map(
-    static fn(string $line): string => Html::tag('small', Html::encode($line), ['class' => 'd-block fw-normal text-secondary']), $lines));
+    static fn(string $line): string => Html::tag('small', Html::encode($line), ['class' => 'd-block fw-normal opacity-75']), $lines));
 ?>
 <?php if (!$publicPage): ?>
     <div class="nav-item dropdown" data-napay-app-shortcuts="menu">
