@@ -68,7 +68,8 @@ try {
     $beforeMail = glob($root . '/runtime/mail/*.eml') ?: [];
     $page = request('/site/signup', null, 'attacker.example.invalid');
     check($page['status'] === 200, 'Signup form renders');
-    $form = ['_csrf' => csrf($page), 'SignupForm' => ['email' => 'activation@example.invalid',
+    // SIP-048: ora firmata del modulo e campo nascosto vuoto, come un browser
+    $form = ['_csrf' => csrf($page), 'signup_ts' => (preg_match('/name="signup_ts" value="([^"]+)"/', $page['body'], $ts) === 1 ? $ts[1] : ''), 'website' => '', 'SignupForm' => ['email' => 'activation@example.invalid',
         'first_name' => 'Activation <svg onload="window.pwned=true">', 'last_name' => 'Fixture',
         'password' => 'activation-fixture-password', 'repeat_password' => 'activation-fixture-password', 'member_type' => 'pf'],
         'UserConsensus' => ['consenso_statuto' => '1', 'consenso_privacy' => '1', 'consenso_condizioni' => '1', 'consenso_condizioni_pos' => '0', 'consenso_marketing' => '0']];
@@ -210,6 +211,18 @@ try {
     $model = new app\models\forms\ActivationResendForm(['email' => 'activation@example.invalid']);
     check(!$model->sendEmail() && snapshot(member()) === $before, 'Failed recovery delivery restores matching previous pending credentials');
     $app->mailer->fileTransportPath = '@runtime/mail';
+    // SIP-048: at most 3 activation mails per account per day, the sign-up mail not counted
+    $app->cache->flush();
+    $slots = array_map(static fn() => app\models\forms\ActivationResendForm::takeMailSlot(987654321), [1, 2, 3, 4]);
+    check($slots === [true, true, true, false] && app\models\forms\ActivationResendForm::takeMailSlot(987654322), 'SIP-048: three activation mails per account per day, counted per account');
+    $user = pending(-172801); $before = snapshot($user); $app->cache->flush();
+    foreach ([1, 2, 3] as $n) app\models\forms\ActivationResendForm::takeMailSlot((int) $user->id);
+    $mailCount = count(glob($root . '/runtime/mail/*.eml') ?: []);
+    check(resend()['status'] === 302 && snapshot(member()) === $before && count(glob($root . '/runtime/mail/*.eml') ?: []) === $mailCount,
+        'SIP-048: fourth activation mail of the day not sent, same generic redirect, link unchanged');
+    $app->cache->flush();
+    check(resend()['status'] === 302 && count(glob($root . '/runtime/mail/*.eml') ?: []) === $mailCount + 1, 'SIP-048: activation mail sent again once the daily limit resets');
+    $user = member(); $before = snapshot($user);
     require_once __DIR__ . '/email-legacy-fixture.php';
     napayTestLegacyEmailCollision($user, function () use ($app, $model, $before) {
         $app->cache->flush();

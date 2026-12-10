@@ -27,6 +27,7 @@ use yii\web\BadRequestHttpException;
 use yii\base\InvalidArgumentException;
 
 use app\models\search\MembersSearch;
+use app\components\SignupGuard;
 
 class SiteController extends Controller
 {
@@ -209,6 +210,13 @@ class SiteController extends Controller
         $post = Yii::$app->request->post();
 
         if (isset($post['SignupForm']) && isset($post['UserConsensus'])) {
+            // SIP-048: campo nascosto e tempo minimo. Il bot riceve la stessa risposta di una registrazione riuscita.
+            $discarded = SignupGuard::reject($post[SignupGuard::HONEYPOT] ?? '', $post[SignupGuard::TOKEN] ?? null);
+            if ($discarded !== null) {
+                Log::save(Yii::$app->controller->id, Yii::$app->controller->action->id, 'Signup discarded: ' . $discarded);
+                Yii::$app->session->setFlash('success', 'Utente registrato con successo');
+                return $this->redirect(['site/index']);
+            }
             if ($model->load(Yii::$app->request->post()) && $consensus->load(Yii::$app->request->post())) {
                 $invalidConsent = false;
                 foreach (['consenso_statuto', 'consenso_privacy', 'consenso_condizioni', 'consenso_marketing'] as $attribute) {

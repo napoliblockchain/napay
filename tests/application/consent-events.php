@@ -53,7 +53,7 @@ check((int) scalar("SELECT COUNT(*) FROM consent_events e JOIN user_consensus c 
 anonymous();
 $page = web('/site/signup');
 preg_match('/name="legal\[privacy\]" value="([0-9]*)"/', $page['body'], $p); preg_match('/name="legal\[terms\]" value="([0-9]*)"/', $page['body'], $t);
-web('/site/signup', ['_csrf' => csrf($page), 'SignupForm' => ['email' => 'consents-signup@example.invalid', 'first_name' => 'Consents', 'last_name' => 'Fixture',
+web('/site/signup', ['_csrf' => csrf($page), 'signup_ts' => (preg_match('/name="signup_ts" value="([^"]+)"/', $page['body'], $ts) === 1 ? $ts[1] : ''), 'website' => '', 'SignupForm' => ['email' => 'consents-signup@example.invalid', 'first_name' => 'Consents', 'last_name' => 'Fixture',
     'password' => 'consents-fixture-password', 'repeat_password' => 'consents-fixture-password', 'member_type' => 'pf'],
     'UserConsensus' => ['consenso_statuto' => '1', 'consenso_privacy' => '1', 'consenso_condizioni' => '1', 'consenso_marketing' => '0'],
     'legal' => ['privacy' => $p[1] ?? '', 'terms' => $t[1] ?? '']]);

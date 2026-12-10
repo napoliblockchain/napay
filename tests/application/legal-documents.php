@@ -151,7 +151,7 @@ check($terms->publish(1, LegalDocuments::snapshot($terms->title, $terms->body)),
 anonymous();
 $page = web('/site/signup');
 check(str_contains($page['body'], 'name="legal[terms]" value="' . (int) $terms->id . '"'), 'Signup form carries the terms version in force');
-$form = ['_csrf' => csrf($page), 'SignupForm' => ['email' => 'legal-signup@example.invalid', 'first_name' => 'Legal', 'last_name' => 'Fixture',
+$form = ['_csrf' => csrf($page), 'signup_ts' => (preg_match('/name="signup_ts" value="([^"]+)"/', $page['body'], $ts) === 1 ? $ts[1] : ''), 'website' => '', 'SignupForm' => ['email' => 'legal-signup@example.invalid', 'first_name' => 'Legal', 'last_name' => 'Fixture',
     'password' => 'legal-fixture-password', 'repeat_password' => 'legal-fixture-password', 'member_type' => 'pf'],
     'UserConsensus' => ['consenso_statuto' => '1', 'consenso_privacy' => '1', 'consenso_condizioni' => '1', 'consenso_marketing' => '0'],
     'legal' => ['privacy' => (string) LegalDocuments::current('privacy')->id, 'terms' => (string) ((int) $terms->id + 1000)]];

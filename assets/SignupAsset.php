@@ -21,6 +21,7 @@ class SignupAsset extends AssetBundle
     public $basePath = '@webroot/bundles/signup';
     public $baseUrl = '@web/bundles/signup';
     public $css = [
+        'signup.css',
     ];
     public $js = [
         'selectorganization.js'
