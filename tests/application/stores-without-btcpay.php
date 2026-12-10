@@ -113,6 +113,18 @@ foreach (['_details-general.php', 'update.php', 'view.php'] as $file) check(!str
 check(str_contains(web('/pos-management/index')['body'], 'Negozio senza BTCPay'), 'New store available for POS terminals');
 // SIP-022 B5: il riprova del collegamento BTCPay è solo dell'admin (POST con CSRF), mai del gestore
 $page = web('/stores/index');
+// elenco Negozi: i due wallet che ricevono i pagamenti al posto di velocità e spread (info inutili per il merchant)
+check(str_contains($page['body'], 'Wallet BTC') && str_contains($page['body'], 'Wallet TTS') && !str_contains($page['body'], 'Politica di velocità')
+    && !str_contains($page['body'], 'Spread') && substr_count($page['body'], 'Non impostato') >= 2, 'Stores list: BTC and TTS wallet columns, new store has none, no speed policy or spread');
+$xpub = 'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+$tts = '0x' . str_repeat('ab', 16) . '12345678';
+$db->createCommand()->update('storesettings', ['derivationScheme' => $xpub], ['store_id' => $store['id']])->execute();
+$db->createCommand()->insert('store_tts_wallets', ['store_id' => $store['id'], 'merchant_id' => $merchantA, 'address' => $tts, 'updated_by' => $managerA, 'updated_at' => time()])->execute();
+$list = web('/stores/index')['body'];
+check(str_contains($list, '<code>' . app\components\btcpay\XpubAddresses::mask($xpub) . '</code>') && !str_contains($list, $xpub), 'Stores list: BTC wallet only abbreviated, like the store page');
+check(str_contains($list, '0xabab…5678') && str_contains($list, 'title="' . $tts . '"'), 'Stores list: TTS address abbreviated, full on hover');
+$db->createCommand()->update('storesettings', ['derivationScheme' => null], ['store_id' => $store['id']])->execute();
+$db->createCommand()->delete('store_tts_wallets', ['store_id' => $store['id']])->execute();
 $before = (int) scalar('SELECT COUNT(*) FROM btcpay_provisioning_jobs');
 $r = web('/btcpay-provisioning/retry', ['_csrf' => csrf($page), 'kind' => 'store_link', 'id' => $id]);
 check($r['status'] === 403 && (int) scalar('SELECT COUNT(*) FROM btcpay_provisioning_jobs') === $before, 'BTCPay link retry refused to a merchant manager (403), nothing queued');
