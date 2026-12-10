@@ -11,6 +11,9 @@ use app\models\Users;
  */
 class UsersSearch extends Users
 {
+    /** SIP-048: filtro sull'email confermata ('confirmed', 'pending', vuoto = tutti) */
+    public $confirmation;
+
     /**
      * {@inheritdoc}
      */
@@ -18,7 +21,10 @@ class UsersSearch extends Users
     {
         return [
             [['id', 'privilege_id', 'is_active',], 'integer'],
-            [['username', 'email', 'first_name', 'last_name', 'oauth_provider', 'oauth_uid', 'authKey', 'accessToken', 'activationCode', 'picture'], 'safe'],
+            // credenziali (authKey, accessToken, activationCode) mai filtrabili: sarebbero un oracolo sui segreti
+            [['username', 'email', 'first_name', 'last_name', 'oauth_provider', 'oauth_uid', 'picture'], 'safe'],
+            // SIP-048: email confermata o in attesa di attivazione
+            ['confirmation', 'in', 'range' => ['confirmed', 'pending']],
         ];
     }
 
@@ -69,10 +75,12 @@ class UsersSearch extends Users
             ->andFilterWhere(['like', 'last_name', $this->last_name])
             ->andFilterWhere(['like', 'oauth_provider', $this->oauth_provider])
             ->andFilterWhere(['like', 'oauth_uid', $this->oauth_uid])
-            ->andFilterWhere(['like', 'authKey', $this->authKey])
-            ->andFilterWhere(['like', 'accessToken', $this->accessToken])
-            ->andFilterWhere(['like', 'activationCode', $this->activationCode])
             ->andFilterWhere(['like', 'picture', $this->picture]);
+        if ($this->confirmation === 'pending') {
+            $query->andWhere(Users::pendingActivationCondition());
+        } elseif ($this->confirmation === 'confirmed') {
+            $query->andWhere(['not', Users::pendingActivationCondition()]);
+        }
 
         return $dataProvider;
     }

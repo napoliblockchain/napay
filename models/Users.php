@@ -192,6 +192,17 @@ class Users extends \yii\db\ActiveRecord implements \yii\web\IdentityInterface
         return base64_encode(hash_hmac('sha512', hash('sha256', $this->authKey . $this->accessToken, true), $key, true));
     }
 
+    /**
+     * SIP-048: condizione SQL di canRequestActivation(): account mai confermato, in attesa della mail di attivazione.
+     * Non comprende gli account disattivati dall'amministratore (stesso is_active, ma authKey non numerica).
+     */
+    public static function pendingActivationCondition(string $alias = ''): array
+    {
+        $column = static fn(string $name): string => $alias === '' ? $name : $alias . '.' . $name;
+        return ['and', [$column('is_active') => self::STATUS_INSERTED], [$column('oauth_provider') => 'SELF'],
+            ['REGEXP', $column('authKey'), '^[0-9]{16}$'], ['>=', 'CHAR_LENGTH(' . $column('accessToken') . ')', 32]];
+    }
+
     public function canRequestActivation(): bool
     {
         return (int) $this->is_active === self::STATUS_INSERTED && $this->oauth_provider === 'SELF'
