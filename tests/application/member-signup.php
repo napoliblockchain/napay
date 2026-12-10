@@ -9,6 +9,7 @@ require $root . '/vendor/autoload.php'; require $root . '/vendor/yiisoft/yii2/Yi
 use app\models\Users;
 use app\models\MemberProfiles;
 use app\models\forms\SignupForm;
+use app\components\SignupGuard;
 $app = new yii\web\Application(require $root . '/config/web.php');
 $app->request->scriptFile = $root . '/web/index.php'; $app->request->scriptUrl = '/index.php'; $app->request->hostInfo = 'http://127.0.0.1';
 $app->user->enableSession = false; $app->session->open();
@@ -36,6 +37,7 @@ function msCsrf(array $page): string {
     $nodes = msDom($page)->query('//meta[@name="csrf-token"]/@content');
     if ($nodes->length !== 1) throw new RuntimeException('Member signup CSRF unavailable.'); return $nodes->item(0)->nodeValue;
 }
+function msToken(array $page): string { return preg_match('/name="signup_ts" value="([^"]+)"/',$page['body'],$m) === 1 ? $m[1] : ''; }
 function msFields(string $email,string $type = 'pf',string $denomination = ''): array {
     global $msPassword;
     return ['email'=>$email,'first_name'=>'R3a <svg onload="window.r3a=true">','last_name'=>'Fixture','password'=>$msPassword,
@@ -45,7 +47,8 @@ function msConsent(): array { return ['consenso_statuto'=>'1','consenso_privacy'
 function msSubmit(array $fields,?array $consent = null,array $extras = []): array {
     $page = msHttp('/site/signup');
     if ($page['status'] !== 200) throw new RuntimeException('Member signup form unavailable.');
-    return msHttp('/site/signup',['_csrf'=>msCsrf($page),'SignupForm'=>$fields,'UserConsensus'=>$consent ?? msConsent()]+$extras);
+    // SIP-048: ora firmata presa dal modulo e campo nascosto vuoto, come un browser ($extras li può sostituire)
+    return msHttp('/site/signup',$extras+['_csrf'=>msCsrf($page),'signup_ts'=>msToken($page),'website'=>'','SignupForm'=>$fields,'UserConsensus'=>$consent ?? msConsent()]);
 }
 function msCounts(): array {
     global $db; $counts = [];
@@ -229,6 +232,41 @@ try {
     msCheck(msCounts() === $realBefore && hash('sha256',serialize($db->createCommand('SELECT * FROM users WHERE id=1')->queryOne())) === $legacyOne,'First-account/catalog probes leave real copied rows and ID1 untouched');
     msCheck(array_intersect_key(msCounts(),$operational) === $operational,'All public and direct signups create no merchant/store/operator/grant/terminal/payment');
     msCheck($db->getTransaction() === null,'Member signup suite leaves no transaction open');
+    // --- SIP-048: campo nascosto e ora firmata del modulo; il bot riceve la stessa risposta di una registrazione riuscita
+    $okSignup = msSubmit(msFields('r3a-sip048-ok@example.invalid'));
+    preg_match('~^Location:\s*(\S+)~mi',$okSignup['headers'],$okLocation);
+    msCheck($okSignup['status'] === 302 && Users::findByEmail('r3a-sip048-ok@example.invalid') !== null,'SIP-048: a normal signup (form time and empty hidden field) is accepted');
+    $discardedBefore = (int)$db->createCommand("SELECT COUNT(*) FROM logs WHERE description LIKE 'Signup discarded:%'")->queryScalar();
+    $now = time();
+    foreach ([
+        'Hidden field filled' => ['website'=>'https://spam.example.invalid'],
+        'Hidden field as array' => ['website'=>['x']],
+        'Form time missing' => ['signup_ts'=>''],
+        'Form time forged' => ['signup_ts'=>'1700000000'],
+        'Form time from another key' => ['signup_ts'=>hash_hmac('sha256','1700000000','other-key') . '1700000000'],
+        'Form older than the maximum age' => ['signup_ts'=>SignupGuard::token($now - SignupGuard::MAX_AGE - 60)],
+        'Form time in the future' => ['signup_ts'=>SignupGuard::token($now + 600)],
+    ] as $label=>$extras) {
+        $before = msCounts(); $mail = msMail();
+        $email = 'r3a-sip048-' . substr(hash('sha256',$label),0,8) . '@example.invalid';
+        $response = msSubmit(msFields($email),null,$extras);
+        preg_match('~^Location:\s*(\S+)~mi',$response['headers'],$location);
+        msCheck($response['status'] === 302 && ($location[1] ?? null) === ($okLocation[1] ?? false),'SIP-048 ' . $label . ': same redirect as a successful signup');
+        msCheck(msCounts() === $before && msMail() === $mail && Users::find()->where(['email'=>$email])->count() == 0,'SIP-048 ' . $label . ': no account, profile, consent or mail');
+    }
+    msCheck((int)$db->createCommand("SELECT COUNT(*) FROM logs WHERE description LIKE 'Signup discarded:%'")->queryScalar() === $discardedBefore + 7
+        && (int)$db->createCommand("SELECT COUNT(*) FROM logs WHERE description LIKE 'Signup discarded:%' AND description LIKE '%@%'")->queryScalar() === 0,
+        'SIP-048: each discarded signup logged with its reason only, no email');
+    // tempo minimo: stessa logica del sito, nel processo di test (il sito dei test gira con SIGNUP_MIN_SECONDS=0)
+    putenv('SIGNUP_MIN_SECONDS'); unset($_ENV['SIGNUP_MIN_SECONDS']);
+    msCheck(SignupGuard::minSeconds() === SignupGuard::DEFAULT_MIN_SECONDS && SignupGuard::DEFAULT_MIN_SECONDS === 3,'SIP-048: minimum time defaults to 3 seconds');
+    msCheck(SignupGuard::reject('',SignupGuard::token($now - 2),$now) === 'too_fast' && SignupGuard::reject('',SignupGuard::token($now - 3),$now) === null,
+        'SIP-048: a form sent within 3 seconds is discarded, after 3 seconds accepted');
+    putenv('SIGNUP_MIN_SECONDS=abc');
+    msCheck(SignupGuard::minSeconds() === 3,'SIP-048: malformed SIGNUP_MIN_SECONDS falls back to 3 seconds');
+    putenv('SIGNUP_MIN_SECONDS=0');
+    msCheck(SignupGuard::reject('',SignupGuard::token($now),$now) === null && SignupGuard::reject(null,SignupGuard::token($now),$now) === 'honeypot',
+        'SIP-048: minimum time can be switched off; a hidden field that is not text is a bot');
     $logs = json_encode($db->createCommand('SELECT description FROM logs')->queryColumn());
     foreach (glob($root . '/runtime/logs/*.log') ?: [] as $file) $logs .= file_get_contents($file);
     msCheck(!str_contains($logs,$msPassword),'Signup failures never log fixture password');

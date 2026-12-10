@@ -20,6 +20,7 @@ use yii\filters\AccessControl;
 use yii\helpers\ArrayHelper;
 
 use app\components\Crypt;
+use app\components\association\MemberDeletion;
 use app\components\User;
 use app\components\Log;
 
@@ -51,6 +52,7 @@ class UsersController extends Controller
                     'change-collapsed' => ['POST'],
                     'change-password' => ['GET', 'POST'],
                     'send-password-reset' => ['POST'],
+                    'delete' => ['POST'],
                 ],
             ],
             'access' => [
@@ -83,6 +85,7 @@ class UsersController extends Controller
                             'disable',
                             'enable',
                             'send-password-reset',
+                            'delete',
                         ],
                         'allow' => true,
                         'roles' => ['@'],
@@ -305,6 +308,21 @@ class UsersController extends Controller
         Log::save($this->id, $this->action->id, 'Password reset link requested for account ID ' . $user->id . '.');
         Yii::$app->session->setFlash('info', Yii::t('app', 'If the account is eligible, a password reset link will be sent.'));
         return $this->redirect(['view', 'id' => Crypt::encrypt($user->id)]);
+    }
+
+    /**
+     * SIP-048: elimina un account mai confermato (bot o iscrizione abbandonata), con le regole dell'eliminazione
+     * del socio. Gli account confermati, protetti o collegati a pagamenti, merchant o POS non si eliminano.
+     */
+    public function actionDelete($id)
+    {
+        $model = $this->findModel($id);
+        if (!MemberDeletion::deletePending((int) $model->id, (int) Yii::$app->user->id)) {
+            Yii::$app->session->setFlash('danger', Yii::t('app', 'Only an unconfirmed account without linked records can be deleted.'));
+            return $this->redirect(['view', 'id' => $id]);
+        }
+        Yii::$app->session->setFlash('success', Yii::t('app', 'Unconfirmed account deleted.'));
+        return $this->redirect(['index', 'sort' => '-id']);
     }
 
     public function actionEnable($id)

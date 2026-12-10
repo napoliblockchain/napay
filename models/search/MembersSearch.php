@@ -6,6 +6,7 @@ use Yii;
 use yii\base\Model;
 use yii\data\ActiveDataProvider;
 use app\models\Members;
+use app\models\Users;
 
 /** Lista soci con filtri di stato quota (TIP-020). */
 class MembersSearch extends Model
@@ -34,7 +35,9 @@ class MembersSearch extends Model
         $query = Members::find()->alias('u')
             ->select(['u.*', 'last_expiry' => $expiry])
             ->joinWith(['profile p', 'privilege pr'])
-            ->with(['profile.role']);
+            ->with(['profile.role'])
+            // SIP-048: soci solo con l'email confermata (gli account in attesa di attivazione restano in Users)
+            ->andWhere(['not', Users::pendingActivationCondition('u')]);
         $dataProvider = new ActiveDataProvider([
             'query' => $query,
             'pagination' => ['pageSize' => 50],

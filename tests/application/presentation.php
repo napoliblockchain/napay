@@ -66,14 +66,16 @@ check($r['status']===200&&$x->query('//*[@data-napay-user-profile]')->length===1
 check($x->query('//*[@data-napay-account-details]')->length===1,'Account overview uses responsive description list');
 check(!str_contains($r['body'],'<svg onload=')&&str_contains($r['body'],'&lt;svg'),'Stored profile XSS encoded');
 check($x->query('//*[@id="user-profile-tabs"]')->length===1&&!str_contains($r['body'],'tabs-krajee'),'Native Bootstrap tabs replace legacy tabs');
-check($x->query('//form[@id="users-form"]//*[@name="Users[is_active]"]')->length===1,'Admin status editor present');
-check($x->query('//form[@id="users-form"]//*[@name="Users[privilege_id]" or @name="Users[merchant_id]"]')->length===0,'No unsupported privilege or tenant inputs');
-check($x->query('//form[@id="users-form"]//input[@name="_csrf"]')->length===1,'Status form keeps CSRF');
-check($x->query('//form[@id="users-form"]//button[@type="submit" and @data-confirm]')->length===1,'Status update keeps confirmation');
+// stato dell'account: pulsanti Disattiva/Attiva dell'amministratore (il vecchio modulo users-form non esiste più)
+$status='//form[contains(@action,"/users/disable")]';
+check($x->query($status.'//button[@type="submit"]')->length===1,'Admin status editor present');
+check($x->query('//*[@name="Users[privilege_id]" or @name="Users[merchant_id]"]')->length===0,'No unsupported privilege or tenant inputs');
+check($x->query($status.'//input[@name="_csrf"]')->length===1,'Status form keeps CSRF');
+check($x->query($status.'//button[@type="submit" and @data-confirm]')->length===1,'Status update keeps confirmation');
 $home=http('/');$own=xp($home['body'])->query('//a[@data-napay-profile-link]/@href')->item(0)->nodeValue;
 $ownPage=http($own);$x=xp($ownPage['body']);
 check($ownPage['status']===200,'Own profile renders');
-check($x->query('//*[@id="tab-settings"]')->length===1&&$x->query('//form[@id="users-form"]')->length===0,'Own preferences without hidden admin form');
+check($x->query('//*[@id="tab-settings"]')->length===1&&$x->query('//form[contains(@action,"/users/disable") or contains(@action,"/users/enable")]')->length===0,'Own preferences without hidden admin form');
 check($x->query('//img[contains(@class,"profile-user-img")]')->length===0,'No legacy remote profile image');
 check(http('/users/view?id=bad!')['status']===404,'Forged profile ID still rejected');
 check(http(str_replace('/users/view','/users/update',$userLink))['status']===405,'State mutation still POST only');

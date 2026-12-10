@@ -717,4 +717,16 @@ return [
     'Where' => 'Dove',
     'Withdraw marketing consent' => 'Revoca il consenso alle comunicazioni promozionali',
     'Withdrawn' => 'Revocato',
+    // SIP-048: registrazioni dei bot, account non confermati
+    'Order of registration' => 'Ordine di iscrizione',
+    'Most recent' => 'Più recenti',
+    'Oldest' => 'Più vecchi',
+    'No.' => 'N.',
+    'Email confirmed' => 'Email confermata',
+    'Waiting for confirmation' => 'In attesa di conferma',
+    'Only an unconfirmed account without linked records can be deleted.' => 'Si può eliminare solo un account non confermato e senza dati collegati.',
+    'Unconfirmed account deleted.' => 'Account non confermato eliminato.',
+    'The email address of this account was never confirmed.' => 'L\'indirizzo email di questo account non è mai stato confermato.',
+    'Delete unconfirmed account' => 'Elimina account non confermato',
+    'Permanently delete this unconfirmed account? This cannot be undone.' => 'Eliminare definitivamente questo account non confermato? L\'operazione non si può annullare.',
 ];
