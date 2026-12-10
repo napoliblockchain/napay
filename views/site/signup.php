@@ -6,6 +6,7 @@
 /** @var app\models\UserConsensus $consensus */
 
 use app\assets\SignupAsset;
+use app\components\SignupGuard;
 use yii\bootstrap5\ActiveForm;
 use yii\bootstrap5\Html;
 use yii\helpers\Url;
@@ -46,6 +47,12 @@ SignupAsset::register($this);
 <?php // SIP-040: versioni in vigore mostrate nel modulo, ricontrollate dal server ?>
 <?= Html::hiddenInput('legal[privacy]', (string) ($legal['privacy'] ?? '')) ?>
 <?= Html::hiddenInput('legal[terms]', (string) ($legal['terms'] ?? '')) ?>
+<?php // SIP-048: ora firmata del modulo e campo che solo i bot compilano ?>
+<?= Html::hiddenInput(SignupGuard::TOKEN, SignupGuard::token()) ?>
+<div class="auth-hp" aria-hidden="true">
+    <label for="signup-website">Website</label>
+    <?= Html::textInput(SignupGuard::HONEYPOT, '', ['id' => 'signup-website', 'tabindex' => '-1', 'autocomplete' => 'off']) ?>
+</div>
 <?= Html::submitButton(Html::encode(Yii::t('app', 'Confirm')), ['class' => 'auth-submit']) ?>
 <?php ActiveForm::end(); ?>
 <div class="auth-links">

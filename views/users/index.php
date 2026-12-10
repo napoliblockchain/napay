@@ -36,6 +36,11 @@ $yesOrNot = [
             <div class="card-header">
                 <div class="d-flex flex-wrap align-items-center gap-2 w-100">
                     <h3 class="card-title mb-0"><?= Html::encode($this->title) ?></h3>
+                    <?php // SIP-048: ordine di iscrizione (l'id cresce a ogni registrazione) ?>
+                    <div class="btn-group" role="group" aria-label="<?= Html::encode(Yii::t('app', 'Order of registration')) ?>">
+                        <?= Html::a(Html::encode(Yii::t('app', 'Most recent')), ['index', 'sort' => '-id'], ['class' => 'btn btn-outline-secondary']) ?>
+                        <?= Html::a(Html::encode(Yii::t('app', 'Oldest')), ['index', 'sort' => 'id'], ['class' => 'btn btn-outline-secondary']) ?>
+                    </div>
                     <div class="ms-auto p-1">
                         <?php $form = ActiveForm::begin([
                             'id' => 'export-form',
@@ -87,6 +92,11 @@ $yesOrNot = [
 
                             ],
 
+                            [
+                                'attribute' => 'id',
+                                'label' => Yii::t('app', 'No.'),
+                                'contentOptions' => ['class' => 'text-secondary'],
+                            ],
                             'username',
                             'first_name',
                             'last_name',
@@ -116,6 +126,12 @@ $yesOrNot = [
                                     return $yesOrNot[$data->is_active] ?? Yii::t('app', 'Disabled');
                                 },
                                 'filter' => $yesOrNot,
+                            ],
+                            [
+                                'attribute' => 'confirmation',
+                                'label' => Yii::t('app', 'Email confirmed'),
+                                'value' => static fn($data) => $data->canRequestActivation() ? Yii::t('app', 'Waiting for confirmation') : Yii::t('app', 'Si'),
+                                'filter' => ['confirmed' => Yii::t('app', 'Si'), 'pending' => Yii::t('app', 'Waiting for confirmation')],
                             ],
                         ],
                     ]); ?>

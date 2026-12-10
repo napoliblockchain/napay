@@ -4,6 +4,8 @@ use yii\helpers\Html;
 use yii\bootstrap5\Tabs;
 use app\components\User;
 use app\models\Users;
+use app\components\Crypt;
+use app\components\association\MemberDeletion;
 
 /* @var $model app\models\Users */
 $own = (int) $model->id === (int) Yii::$app->user->id;
@@ -48,6 +50,18 @@ if ($own) {
                 <div class="subheader mb-1"><?= Html::encode(Yii::t('app', 'Profilo di accesso')) ?></div>
                 <div><?= Html::encode($model->privilege->description ?? Yii::t('app', 'Non disponibile')) ?></div>
             </div>
+            <?php // SIP-048: account mai confermato (per esempio un bot): l'amministratore lo può eliminare ?>
+            <?php if (User::isAdministrator() && MemberDeletion::canDeletePending($model, (int) Yii::$app->user->id)): ?>
+                <div class="card-footer">
+                    <div class="text-secondary small mb-2"><?= Html::encode(Yii::t('app', 'The email address of this account was never confirmed.')) ?></div>
+                    <?= Html::beginForm(['delete', 'id' => Crypt::encrypt($model->id)], 'post') ?>
+                    <?= Html::submitButton('<i class="fas fa-trash me-1" aria-hidden="true"></i>' . Html::encode(Yii::t('app', 'Delete unconfirmed account')), [
+                        'class' => 'btn btn-outline-danger w-100',
+                        'data-confirm' => Yii::t('app', 'Permanently delete this unconfirmed account? This cannot be undone.'),
+                    ]) ?>
+                    <?= Html::endForm() ?>
+                </div>
+            <?php endif; ?>
         </section>
     </div>
     <div class="col-lg-8 col-xl-9">
