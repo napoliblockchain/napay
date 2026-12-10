@@ -300,6 +300,9 @@ return [
     'The POS terminals of this store receive TTS payments on this address.' => 'I terminali POS di questo negozio ricevono i pagamenti TTS su questo indirizzo.',
     'Create a store first: each store has its own TTS wallet.' => 'Crea prima un negozio: ogni negozio ha il proprio wallet TTS.',
     'BTC wallet' => 'Wallet BTC',
+    // elenco Negozi: wallet che ricevono i pagamenti
+    'Not set' => 'Non impostato',
+    'Managed on BTCPay' => 'Gestito su BTCPay',
     '{n} wallets of the stores' => '{n} wallet dei negozi',
     'Current address' => 'Indirizzo attuale',
     'Not set: TTS payments of this store are disabled.' => 'Non impostato: i pagamenti TTS di questo negozio sono disattivati.',
