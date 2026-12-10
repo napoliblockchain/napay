@@ -33,6 +33,8 @@ SECRET_HASH_KEY=fixture-only-not-original
 ADMIN_EMAIL=fixture@example.invalid
 WEBAPP_LINK=https://napay.example.invalid
 MAIL_TRANSPORT=file
+# SIP-048: i test inviano il modulo subito dopo averlo letto; il tempo minimo si prova in member-signup.php
+SIGNUP_MIN_SECONDS=0
 POS_API_CLIENT_KEYS_SHA256=$pos_digests
 NAPAY_TEST_POS_CLIENT_KEY=$pos_key
 NAPAY_TEST_POS_CLIENT_KEY_2=$pos_key_2
@@ -83,6 +85,7 @@ compose exec -T web php /var/www/html/tests/application/password-reset.php
 compose exec -T web php /var/www/html/tests/application/activation.php
 compose exec -T web php /var/www/html/tests/application/association.php
 compose exec -T web php /var/www/html/tests/application/association-write.php
+compose exec -T web php /var/www/html/tests/application/pending-accounts.php
 # SIP-020 5b: server PayPal finto solo per questa suite (PAYPAL_MODE=mock)
 compose exec -d -T web php -S 127.0.0.1:8099 /var/www/html/tests/application/paypal-mock.php
 compose exec -T web php /var/www/html/tests/application/pay-fee.php
